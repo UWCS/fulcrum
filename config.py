@@ -106,10 +106,10 @@ except requests.RequestException as error:
             warwick_weeks = json.loads(file.read())
     except FileNotFoundError:
         msg = "Could not connect to Warwick API and fallback file does not exist"
-        raise SystemExit() from error
+        raise SystemExit(msg) from error
     except Exception as e:
         msg = f"Could not connect to Warwick API and failed reading fallback file: {e}"
-        raise SystemExit() from error
+        raise SystemExit(msg) from error
 
 
 old_dates = [
