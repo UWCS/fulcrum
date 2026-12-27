@@ -91,7 +91,7 @@ try:
             timeout=5,
         )
         # Requests doesn't automatically raise 502/503 html pages
-        # Don't want our nice clean fallback file being overwritten with errors 
+        # Don't want our nice clean fallback file being overwritten with errors
         resp.raise_for_status()
         warwick_weeks.append(resp.json())
 
@@ -105,9 +105,11 @@ except requests.RequestException as error:
         with Path("volume/warwick_weeks.json").open("r") as file:
             warwick_weeks = json.loads(file.read())
     except FileNotFoundError:
-        raise SystemExit("Could not connect to Warwick API and fallback file does not exist") from error
+        msg = "Could not connect to Warwick API and fallback file does not exist"
+        raise SystemExit() from error
     except Exception as e:
-        raise SystemExit(f"Could not connect to Warwick API and failed reading fallback file: {e}") from error
+        msg = f"Could not connect to Warwick API and failed reading fallback file: {e}"
+        raise SystemExit() from error
 
 
 old_dates = [
