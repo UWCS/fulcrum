@@ -84,15 +84,31 @@ categories = ["gaming", "academic", "social", "inclusivity", "tech"]
 _now = datetime.now(tz=timezone("Europe/London"))
 _academic_year = _now.year if _now.month <= 9 else _now.year + 1  # noqa: PLR2004
 try:
-    warwick_weeks = [
-        requests.get(
+    warwick_weeks = []
+    for year in range(2006,_academic_year + 5):
+        resp = requests.get(
             f"https://tabula.warwick.ac.uk/api/v1/termdates/{year}/weeks?numberingSystem=term",
             timeout=5,
-        ).json()
-        for year in range(2006, _academic_year + 5)
-    ]
+        )
+        # Requests doesn't automatically raise 502/503 html pages
+        # Don't want our nice clean fallback file being overwritten with errors 
+        resp.raise_for_status()
+        warwick_weeks.append(resp.json())
+
+    # Write data on success for use if API is unreachable
+    with Path("warwick_weeks.json").open("w") as file:
+        file.write(json.dumps(warwick_weeks))
+
 except requests.RequestException as error:
-    raise SystemExit("Could not connect to warwick API aborting") from error
+    # Attempt to read fallback file, exit on fail
+    try:
+        with Path("warwick_weeks.json").open("r") as file:
+            warwick_weeks = json.loads(file.read())
+    except FileNotFoundError:
+        raise SystemExit("Could not connect to Warwick API and fallback file does not exist") from error
+    except Exception as e:
+        raise SystemExit(f"Could not connect to Warwick API and failed reading fallback file: {e}") from error
+
 
 old_dates = [
     {"academicYear": 2001, "term": 1, "date": "2001-09-24"},
