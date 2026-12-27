@@ -96,13 +96,13 @@ try:
         warwick_weeks.append(resp.json())
 
     # Write data on success for use if API is unreachable
-    with Path("warwick_weeks.json").open("w") as file:
+    with Path("volume/warwick_weeks.json").open("w") as file:
         file.write(json.dumps(warwick_weeks))
 
 except requests.RequestException as error:
     # Attempt to read fallback file, exit on fail
     try:
-        with Path("warwick_weeks.json").open("r") as file:
+        with Path("volume/warwick_weeks.json").open("r") as file:
             warwick_weeks = json.loads(file.read())
     except FileNotFoundError:
         raise SystemExit("Could not connect to Warwick API and fallback file does not exist") from error
