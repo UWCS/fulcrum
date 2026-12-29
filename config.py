@@ -77,6 +77,21 @@ icon_paths = {**phosphor_icon_paths, **custom_icon_paths}
 # categories duplicated (+ other at templates/events/macros/filter.html)
 categories = ["gaming", "academic", "social", "inclusivity", "tech"]
 
+# Pull term date data from Warwick API 
+# Start year is inclusive, end year is exclusive
+def pull_term_dates(start_year, end_year): 
+    term_dates = []
+    for year in range(start_year, end_year):
+        resp = requests.get(
+            f"https://tabula.warwick.ac.uk/api/v1/termdates/{year}/weeks?numberingSystem=term",
+            timeout=5,
+        )
+        # Requests doesn't automatically raise 502/503 html pages
+        # Don't want our nice clean fallback file being overwritten with errors
+        resp.raise_for_status()
+        term_dates.append(resp.json())
+    return term_dates
+
 # get warwick weeks from API and cache for later use
 # +5 years for future proofing
 # note, this requires the app to be restarted every 5 years
@@ -85,32 +100,41 @@ _now = datetime.now(tz=timezone("Europe/London"))
 _academic_year = _now.year if _now.month <= 9 else _now.year + 1  # noqa: PLR2004
 try:
     warwick_weeks = []
-    for year in range(2006,_academic_year + 5):
-        resp = requests.get(
-            f"https://tabula.warwick.ac.uk/api/v1/termdates/{year}/weeks?numberingSystem=term",
-            timeout=5,
-        )
-        # Requests doesn't automatically raise 502/503 html pages
-        # Don't want our nice clean fallback file being overwritten with errors
-        resp.raise_for_status()
-        warwick_weeks.append(resp.json())
+    _past_years_path = Path("volume/past_years.json")
+    if _past_years_path.exists():  # If previous years file exists, load it
+        with _past_years_path.open("r") as f:
+            warwick_weeks.extend(json.loads(f.read()))
+
+    # If file doesn't exist (Length 0) or has old data
+    # (Less entries than there should be), repopulate it
+    if len(warwick_weeks) < _academic_year - 2006:
+        warwick_weeks = pull_term_dates(2006, _academic_year)
+        with _past_years_path.open("w") as f:
+            f.write(json.dumps(warwick_weeks))
+except requests.RequestException as error:
+    msg = "Could not connect to Warwick API and past years file does not exist"
+    raise SystemExit(msg) from error
+
+_current_data_path = Path("volume/current_fallback.json")
+try:
+    _current_data = pull_term_dates(_academic_year, _academic_year+6) 
 
     # Write data on success for use if API is unreachable
-    with Path("volume/warwick_weeks.json").open("w") as file:
+    with _current_data_path.open("w") as file:
         file.write(json.dumps(warwick_weeks))
-
 except requests.RequestException as error:
     # Attempt to read fallback file, exit on fail
     try:
-        with Path("volume/warwick_weeks.json").open("r") as file:
-            warwick_weeks = json.loads(file.read())
+        with _current_data_path.open("r") as file:
+            _current_data = json.loads(file.read())
     except FileNotFoundError:
         msg = "Could not connect to Warwick API and fallback file does not exist"
         raise SystemExit(msg) from error
     except Exception as e:
         msg = f"Could not connect to Warwick API and failed reading fallback file: {e}"
-        raise SystemExit(msg) from error
+        raise SystemExit() from error
 
+warwick_weeks.extend(_current_data) # Append current data 
 
 old_dates = [
     {"academicYear": 2001, "term": 1, "date": "2001-09-24"},
